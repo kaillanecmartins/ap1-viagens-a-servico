@@ -52,3 +52,5 @@ reports/*.html
 
 # Relatórios HTML gerados pelo Quarto
 analises/*.html
+/.quarto/
+**/*.quarto_ipynb
