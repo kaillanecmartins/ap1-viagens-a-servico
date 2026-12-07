@@ -66,7 +66,7 @@ As medidas numéricas previstas para a fato principal são:
 
 | Medida | Coluna de origem | Classe | Observação |
 |---|---|---|---|
-| Duração | `duracao_dias` | Aditiva | A soma representa o total de dias das viagens consideradas. |
+| Duração (`duracao_dias`) | Derivada: `dataFimAfastamento − dataInicioAfastamento + 1` | Aditiva | Conta os dias de início e de fim (viagem de um dia = 1). A soma representa o total de dias das viagens consideradas. |
 | Valor total da viagem | `valorTotalViagem` | Aditiva | Pode ser somado para obter o custo total do conjunto de viagens. |
 | Valor das diárias | `valorTotalDiarias` | Aditiva | Pode ser somado para obter o total pago em diárias. |
 | Valor das passagens | `valorTotalPassagem` | Aditiva | Pode ser somado para obter o total gasto com passagens. |
@@ -97,7 +97,7 @@ A fato agregada será construída para responder à pergunta P3 da exploração:
 
 > A duração das viagens está associada ao custo total?
 
-Sua granularidade será **uma linha por ano, instituto, tipo de viagem e faixa de duração**. As faixas consideradas são as utilizadas na exploração: `1`, `2–3`, `4–7` e `8+` dias.
+Sua granularidade será **uma linha por ano, instituto, tipo de viagem e faixa de duração**. As faixas consideradas são as utilizadas na exploração: `1`, `2–3`, `4–7` e `8+` dias. O ano é o da **data de início** da viagem, a mesma referência das análises mensais; assim, uma viagem de 30/12/2024 a 02/01/2025 entra em 2024.
 
 | Elemento | Definição |
 |---|---|
@@ -227,8 +227,16 @@ A `FATO_VIAGEM_DURACAO` é derivada por agregação dos registros da `FATO_VIAGE
 
 # Escopo do desenho e alinhamento com a implementação
 
-Este documento registra o **desenho conceitual do modelo dimensional**: processo de negócio, granularidade, dimensões, medidas, atributo de outra granularidade e fato agregada. A implementação física da camada Gold, incluindo o código de `model.py`, a geração dos arquivos e as saídas das execuções, é uma etapa distinta do trabalho.
+Este documento registra o **desenho conceitual do modelo dimensional**: processo de negócio, granularidade, dimensões, medidas, atributo de outra granularidade e fato agregada.
 
-Após a implementação, o desenho deverá ser conferido com as tabelas efetivamente produzidas em `data/gold/`. Caso a implementação adote nomes físicos ou estruturas diferentes da proposta, este documento e o relatório final deverão ser ajustados para refletir o modelo realmente entregue. Essa conferência é necessária para garantir que o desenho conceitual e a camada Gold estejam consistentes.
+O desenho foi implementado em `src/model.py`, que grava um arquivo Parquet por tabela em `data/gold/`. As tabelas produzidas seguem os nomes, as chaves e as medidas descritos aqui:
 
-A execução normal e a execução de teste com uma linha de dimensão ausente devem ser documentadas com as saídas produzidas pela implementação. Essas evidências devem ser incorporadas ao relatório a partir das execuções realizadas na etapa de implementação, sem serem presumidas ou simuladas neste documento de desenho.
+| Tabela | Linhas |
+|---|---:|
+| `dim_data` | 730 |
+| `dim_instituto` | 11 |
+| `dim_classificacao_viagem` | 7 |
+| `fato_viagem` | 47.357 |
+| `fato_viagem_duracao` | 121 |
+
+Antes de gravar, o `model.py` confere se toda chave da `trusted` existe nas dimensões, compara a contagem de linhas e a soma de cada medida da fato com a `trusted` e verifica se a fato agregada soma o mesmo que a fato principal. Se alguma conferência falhar, nada é gravado. As saídas da execução normal e do teste com uma linha de dimensão ausente estão no relatório.
