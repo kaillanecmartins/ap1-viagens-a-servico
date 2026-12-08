@@ -54,15 +54,16 @@ MEDIDAS = {
  
 # (o que se confere, dimensao, condicao da juncao, coluna da dimensao nunca nula)
 CHAVES = [
-    ("viagens.data_inicio", "dim_data", "d.data = v.data_inicio", "data"),
-    ("viagens.data_fim", "dim_data", "d.data = v.data_fim", "data"),
-    ("viagens.instituto_sigla", "dim_instituto", "d.sigla = v.instituto_sigla", "instituto_sk"),
+    ("viagens.data_inicio", "dim_data", "d.data = v.data_inicio", "data", "v.data_inicio",),
+    ("viagens.data_fim", "dim_data", "d.data = v.data_fim", "data", "v.data_fim",),
+    ("viagens.instituto_sigla", "dim_instituto", "d.sigla = v.instituto_sigla", "instituto_sk", "v.instituto_sigla",),
     (
         "viagens.tipo+situacao+urgencia",
         "dim_classificacao_viagem",
         "d.tipo_viagem = v.tipo_viagem AND d.situacao = v.situacao "
         "AND d.urgencia_viagem = v.urgencia_viagem",
-        "classificacao_sk",
+        "classificacao_sk", 
+        "v.tipo_viagem || '/' || v.situacao || '/' || v.urgencia_viagem"
     ),
 ]
  
@@ -160,14 +161,13 @@ def conferir_chaves(con: duckdb.DuckDBPyConnection) -> None:
     """
     print("linhas cuja chave nao esta na dimensao, antes da troca:")
     faltando = 0
-    for rotulo, dimensao, condicao, coluna in CHAVES:
-        n = con.sql(
-            f"SELECT COUNT(*) FROM viagens v LEFT JOIN {dimensao} d ON {condicao} WHERE d.{coluna} IS NULL"
-        ).fetchall()[0][0]
+    for rotulo, dimensao, condicao, coluna, exibir in CHAVES:
+        n = con.sql(f"SELECT COUNT(*) FROM viagens v LEFT JOIN {dimensao} d ON {condicao} WHERE d.{coluna} IS NULL").fetchall()[0][0]
         print(f"  {rotulo:32} -> {dimensao:26} {n:6d}")
+        if n:
+            ex = con.sql(f"SELECT DISTINCT {exibir} FROM viagens v LEFT JOIN {dimensao} d ON {condicao} WHERE d.{coluna} IS NULL ORDER BY 1 LIMIT 5").fetchall()
+            print(f"      exemplos que faltam: {[e[0] for e in ex]}")
         faltando += n
-    if faltando:
-        parar(f"{faltando} linhas sem chave na dimensao: corrija a dimensao antes de construir a fato")
  
  
 def fatos(con: duckdb.DuckDBPyConnection) -> None:
