@@ -93,3 +93,39 @@ con.sql("""
     JOIN 'data/gold/dim_instituto.parquet' i
         USING (instituto_sk)
 """)
+
+# 2. Declaração do catálogo
+
+CATALOGO = {
+    "fatos": {
+        "viagens": {
+            "granularidade": "uma viagem (id)",
+            "dimensoes": [
+                "ano",
+                "mes",
+                "instituto",
+                "nome_instituto",
+                "tipo_viagem",
+                "situacao",
+                "urgencia_viagem",
+                "faixa_duracao",
+                "duracao_dias"
+            ]
+        },
+
+        "viagens_duracao": {
+            "granularidade": (
+                "um ano, instituto, tipo e faixa de duração"
+            ),
+            "dimensoes": [
+                "ano",
+                "instituto",
+                "nome_instituto",
+                "tipo_viagem",
+                "faixa_duracao"
+            ]
+        }
+    },
+
+    "metricas": {}
+}
