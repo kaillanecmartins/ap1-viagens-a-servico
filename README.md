@@ -148,6 +148,10 @@ A coleta é idempotente: se um órgão e período já tiverem sido coletados, um
 
 ### 9. Executar a Análise
 
+```bash
+uv run python src/analise.py
+```
+
 ### 10. Executar o catálogo de métricas
 
 Após a geração da camada gold, execute:
