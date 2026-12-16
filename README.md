@@ -146,6 +146,18 @@ uv run python src/model.py
 
 A coleta é idempotente: se um órgão e período já tiverem sido coletados, uma nova execução não realiza novamente aquela coleta.
 
+### 9. Executar a Análise
+
+### 10. Executar o catálogo de métricas
+
+Após a geração da camada gold, execute:
+
+```bash
+uv run python src/catalogo.py
+```
+
+O catálogo centraliza as definições e os cálculos das métricas utilizadas no painel e no relatório.
+
 ## Resultados
 
 Após a execução, os dados brutos ficam em:
@@ -198,3 +210,66 @@ O `model.py` grava um arquivo Parquet por tabela do modelo estrela:
 | `fato_viagem_duracao`      | 121    | por ano, instituto, tipo e faixa de duração           |
 
 O script confere o gold contra a trusted (contagem e soma de cada medida) e para sem gravar se algo não bater.
+
+### Catálogo de métricas
+
+O arquivo `src/catalogo.py` centraliza as métricas do projeto a partir das tabelas da camada gold, utilizando DuckDB.
+
+O catálogo possui duas views:
+
+| View              | Granularidade                                                    |
+| ----------------- | ---------------------------------------------------------------- |
+| `viagens`         | Uma linha por viagem, identificada pelo ID.                      |
+| `viagens_duracao` | Uma linha por ano, instituto, tipo de viagem e faixa de duração. |
+
+São disponibilizadas 28 métricas, sendo 19 métricas descritivas, quatro comparações relacionadas às hipóteses da exploração e cinco métricas derivadas para comparações anuais (YoY).
+
+O objetivo gerencial é acompanhar os gastos com viagens a serviço e auxiliar no planejamento dos recursos. Para isso, foram definidos três KPIs:
+
+- **Custo total:** acompanhamento dos recursos financeiros utilizados.
+- **Quantidade de viagens:** acompanhamento da demanda por viagens a serviço.
+- **Custo médio por viagem:** acompanhamento do gasto médio e apoio às estimativas orçamentárias.
+
+A duração média das viagens e a participação das diárias no custo total são métricas complementares da visão geral.
+
+#### Utilização do catálogo
+
+Os indicadores são disponibilizados pela função `consulta()`, que permite selecionar métricas, agrupamentos e recortes.
+
+Exemplo de utilização em um script localizado em `src/`:
+
+```python
+from catalogo import consulta
+
+resultado = consulta(
+    ["quantidade_viagens", "custo_total", "custo_medio"],
+    agrupamento=["instituto"],
+    recorte="ano = 2025"
+)
+
+print(resultado)
+```
+
+As comparações anuais devem ser consultadas com o ano no agrupamento, sem restringir o período no recorte:
+
+```python
+resultado = consulta(
+    ["custo_total", "custo_total_yoy"],
+    agrupamento=["ano"]
+)
+
+print(resultado)
+```
+
+O painel e o relatório devem utilizar essa função para recuperar os indicadores, evitando a duplicação das fórmulas.
+
+#### Conferência das métricas
+
+O catálogo possui procedimentos de validação estrutural e conferência dos resultados:
+
+- `validar_catalogo()`: verifica a estrutura das definições, os campos obrigatórios e os KPIs.
+- `conferir()`: compara os resultados com consultas realizadas diretamente sobre a gold.
+- `conferir_trusted()`: recalcula métricas utilizando Pandas sobre a trusted.
+- `conferir_relatorio()`: compara indicadores selecionados com os valores documentados na análise da Etapa 3.
+
+As consultas utilizadas pelo painel e pelo relatório dependem apenas da camada gold. A trusted é utilizada exclusivamente como referência adicional de conferência.
