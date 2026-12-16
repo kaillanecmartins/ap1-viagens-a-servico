@@ -1,14 +1,33 @@
-import re
+"""Catálogo de métricas da gold: viagens a serviço dos Institutos Federais do Nordeste.
+
+    uv run python src/catalogo.py
+
+Objetivo de gestão: acompanhar os gastos com viagens a serviço e planejar os recursos.
+"""
+
 import math
+import re
 from pathlib import Path
+
 import duckdb
+import pandas as pd
 
 DIR_GOLD = Path("data/gold")
+TRUSTED = Path("data/trusted/viagens.parquet")
 for tabela in ("fato_viagem", "fato_viagem_duracao", "dim_data",
                "dim_instituto", "dim_classificacao_viagem"):
     if not (DIR_GOLD / f"{tabela}.parquet").exists():
         raise SystemExit(f"Falta {tabela}: rode src/model.py antes do catálogo")
 con = duckdb.connect()
+
+
+def escalar(sql):
+    return con.execute(sql).fetchall()[0][0]
+
+
+def coluna(sql):
+    return [linha[0] for linha in con.execute(sql).fetchall()]
+
 
 # 1. Views: somente junções de muitos para um.
 # Uma linha por viagem (id); ano e mês da data de início.
@@ -38,8 +57,7 @@ con.sql("""
     JOIN 'data/gold/dim_instituto.parquet' i USING (instituto_sk)
 """)
 
-# 2. Definições. Objetivo de gestão proposto: acompanhar gastos e planejar recursos.
-# KPI é uma escolha da gestão, não uma propriedade matemática da métrica.
+
 CATALOGO = {
     "fatos": {
         "viagens": {"granularidade": "uma viagem (id)",
@@ -51,29 +69,36 @@ CATALOGO = {
                                           "tipo_viagem", "faixa_duracao"]},
     },
     "metricas": {
-        'custo_total': {'fato': 'viagens', 'formula': 'SUM(valor_total_viagem)', 'kpi': True, 'perguntas': 'P1, P2'},
-        'quantidade_viagens': {'fato': 'viagens', 'formula': 'COUNT(*)', 'kpi': True, 'perguntas': 'P2'},
-        'custo_medio': {'fato': 'viagens', 'formula': 'SUM(valor_total_viagem) / NULLIF(COUNT(*), 0)', 'kpi': True, 'perguntas': 'P1, P2, P3'},
-        'custo_mediano': {'fato': 'viagens', 'formula': 'MEDIAN(valor_total_viagem)', 'kpi': False, 'perguntas': 'P1, P3'},
-        'total_dias': {'fato': 'viagens', 'formula': 'SUM(duracao_dias)', 'kpi': False, 'perguntas': 'P3'},
-        'duracao_media': {'fato': 'viagens', 'formula': 'SUM(duracao_dias) / NULLIF(COUNT(*), 0)', 'kpi': False, 'perguntas': 'P1, P3'},
-        'custo_por_dia': {'fato': 'viagens', 'formula': 'SUM(valor_total_viagem) / NULLIF(SUM(duracao_dias), 0)', 'kpi': False, 'perguntas': 'P3'},
-        'total_diarias': {'fato': 'viagens', 'formula': 'SUM(valor_total_diarias)', 'kpi': False, 'perguntas': 'P3'},
-        'total_passagens': {'fato': 'viagens', 'formula': 'SUM(valor_total_passagem)', 'kpi': False, 'perguntas': 'P1'},
-        'participacao_diarias': {'fato': 'viagens', 'formula': 'SUM(valor_total_diarias) / NULLIF(SUM(valor_total_viagem), 0)', 'kpi': False, 'perguntas': 'P3'},
-        'participacao_passagens': {'fato': 'viagens', 'formula': 'SUM(valor_total_passagem) / NULLIF(SUM(valor_total_viagem), 0)', 'kpi': False, 'perguntas': 'P1'},
-        'proporcao_com_passagem': {'fato': 'viagens', 'formula': 'COUNT(*) FILTER (WHERE valor_total_passagem > 0) / NULLIF(COUNT(*), 0)', 'kpi': False, 'perguntas': 'P1'},
-        'proporcao_internacionais': {'fato': 'viagens', 'formula': "COUNT(*) FILTER (WHERE tipo_viagem = 'Internacional') / NULLIF(COUNT(*), 0)", 'kpi': False, 'perguntas': 'P1'},
-        'custo_mediano_nacional': {'fato': 'viagens', 'formula': 'MEDIAN(valor_total_viagem)', 'kpi': False, 'perguntas': 'P3', 'filtro': "tipo_viagem = 'Nacional'"},
-        'custo_medio_agregada': {'fato': 'viagens_duracao', 'formula': 'SUM(custo_total) / NULLIF(SUM(quantidade_viagens), 0)', 'kpi': False, 'perguntas': 'P3'},
+        'custo_total': {'fato': 'viagens', 'formula': 'SUM(valor_total_viagem)', 'filtro': 'TRUE', 'kpi': True,
+                        'nome': 'Custo total das viagens', 'objetivo': 'Acompanhamento dos recursos financeiros utilizados.', 'perguntas': 'P1, P2'},
+        'quantidade_viagens': {'fato': 'viagens', 'formula': 'COUNT(*)', 'filtro': 'TRUE', 'kpi': True,
+                               'nome': 'Quantidade de viagens', 'objetivo': 'Acompanhamento da demanda por viagens a serviço.', 'perguntas': 'P2'},
+        'custo_medio': {'fato': 'viagens', 'formula': 'SUM(valor_total_viagem) / NULLIF(COUNT(*), 0)', 'filtro': 'TRUE', 'kpi': True,
+                        'nome': 'Custo médio por viagem', 'objetivo': 'Acompanhamento do gasto médio e apoio às estimativas orçamentárias.', 'perguntas': 'P1, P2, P3'},
+        'custo_mediano': {'fato': 'viagens', 'formula': 'MEDIAN(valor_total_viagem)', 'filtro': 'TRUE', 'kpi': False, 'perguntas': 'P1, P3'},
+        'total_dias': {'fato': 'viagens', 'formula': 'SUM(duracao_dias)', 'filtro': 'TRUE', 'kpi': False, 'perguntas': 'P3'},
+        'duracao_media': {'fato': 'viagens', 'formula': 'SUM(duracao_dias) / NULLIF(COUNT(*), 0)', 'filtro': 'TRUE', 'kpi': False,
+                          'nome': 'Duração média das viagens', 'perguntas': 'P1, P3'},
+        'custo_por_dia': {'fato': 'viagens', 'formula': 'SUM(valor_total_viagem) / NULLIF(SUM(duracao_dias), 0)', 'filtro': 'TRUE', 'kpi': False, 'perguntas': 'P3'},
+        'total_diarias': {'fato': 'viagens', 'formula': 'SUM(valor_total_diarias)', 'filtro': 'TRUE', 'kpi': False, 'perguntas': 'P3'},
+        'total_passagens': {'fato': 'viagens', 'formula': 'SUM(valor_total_passagem)', 'filtro': 'TRUE', 'kpi': False, 'perguntas': 'P1'},
+        'participacao_diarias': {'fato': 'viagens', 'formula': 'SUM(valor_total_diarias) / NULLIF(SUM(valor_total_viagem), 0)', 'filtro': 'TRUE', 'kpi': False,
+                                 'nome': 'Participação das diárias no custo', 'perguntas': 'P3'},
+        'participacao_passagens': {'fato': 'viagens', 'formula': 'SUM(valor_total_passagem) / NULLIF(SUM(valor_total_viagem), 0)', 'filtro': 'TRUE', 'kpi': False, 'perguntas': 'P1'},
+        'proporcao_com_passagem': {'fato': 'viagens', 'formula': 'COUNT(*) FILTER (WHERE valor_total_passagem > 0) / NULLIF(COUNT(*), 0)', 'filtro': 'TRUE', 'kpi': False, 'perguntas': 'P1'},
+        'proporcao_internacionais': {'fato': 'viagens', 'formula': "COUNT(*) FILTER (WHERE tipo_viagem = 'Internacional') / NULLIF(COUNT(*), 0)", 'filtro': 'TRUE', 'kpi': False, 'perguntas': 'P1'},
+        'custo_mediano_nacional': {'fato': 'viagens', 'formula': 'MEDIAN(valor_total_viagem)', 'filtro': "tipo_viagem = 'Nacional'", 'kpi': False, 'perguntas': 'P3'},
+        'custo_medio_agregada': {'fato': 'viagens_duracao', 'formula': 'SUM(custo_total) / NULLIF(SUM(quantidade_viagens), 0)', 'filtro': 'TRUE', 'kpi': False, 'perguntas': 'P3'},
         'quantidade_custo_zero': {'fato': 'viagens', 'formula': 'COUNT(*) FILTER (WHERE valor_total_viagem = 0)', 'filtro': 'TRUE', 'kpi': False, 'perguntas': 'P1, P3'},
         'proporcao_custo_zero': {'fato': 'viagens', 'formula': 'COUNT(*) FILTER (WHERE valor_total_viagem = 0) / NULLIF(COUNT(*), 0)', 'filtro': 'TRUE', 'kpi': False, 'perguntas': 'P1, P3'},
         'mediana_diarias': {'fato': 'viagens', 'formula': 'MEDIAN(valor_total_diarias)', 'filtro': 'TRUE', 'kpi': False, 'perguntas': 'P3'},
         'quantidade_viagens_nacionais': {'fato': 'viagens', 'formula': "COUNT(*) FILTER (WHERE tipo_viagem = 'Nacional')", 'filtro': 'TRUE', 'kpi': False, 'perguntas': 'P3'},
+        # Comparações das hipóteses da exploração: população completa de cada ano.
         'razao_custo_ifba_ifs': {'fato': 'viagens', 'formula': "AVG(valor_total_viagem) FILTER (WHERE instituto = 'IFBA') / NULLIF(AVG(valor_total_viagem) FILTER (WHERE instituto = 'IFS'), 0)", 'filtro': 'TRUE', 'kpi': False, 'perguntas': 'P1', 'dimensoes_permitidas': ['ano'], 'recorte_anual': True},
         'razao_volume_novembro': {'fato': 'viagens', 'formula': 'COUNT(*) FILTER (WHERE mes = 11) / NULLIF(COUNT(*) FILTER (WHERE mes <> 11) / 11.0, 0)', 'filtro': 'TRUE', 'kpi': False, 'perguntas': 'P2', 'dimensoes_permitidas': ['ano'], 'recorte_anual': True},
         'diferenca_custo_inicio_ano': {'fato': 'viagens', 'formula': 'AVG(valor_total_viagem) FILTER (WHERE mes IN (1, 2)) - AVG(valor_total_viagem) FILTER (WHERE mes NOT IN (1, 2))', 'filtro': 'TRUE', 'kpi': False, 'perguntas': 'P2', 'dimensoes_permitidas': ['ano'], 'recorte_anual': True},
-        'razao_mediana_duracao': {'fato': 'viagens', 'formula': 'MEDIAN(valor_total_viagem) FILTER (WHERE duracao_dias BETWEEN 4 AND 7) / NULLIF(MEDIAN(valor_total_viagem) FILTER (WHERE duracao_dias = 1), 0)', 'filtro': "tipo_viagem = 'Nacional'", 'kpi': False, 'perguntas': 'P3', 'dimensoes_permitidas': ['ano'], 'recorte_anual': True},
+        # A faixa vem da coluna faixa_duracao da view, para a definição existir num lugar só.
+        'razao_mediana_duracao': {'fato': 'viagens', 'formula': "MEDIAN(valor_total_viagem) FILTER (WHERE faixa_duracao = '4–7') / NULLIF(MEDIAN(valor_total_viagem) FILTER (WHERE faixa_duracao = '1'), 0)", 'filtro': "tipo_viagem = 'Nacional'", 'kpi': False, 'perguntas': 'P3', 'dimensoes_permitidas': ['ano'], 'recorte_anual': True},
         "custo_total_yoy": {"base": "custo_total", "deslocamento_meses": 12, "comparacao": '%', "kpi": False},
         "quantidade_viagens_yoy": {"base": "quantidade_viagens", "deslocamento_meses": 12, "comparacao": '%', "kpi": False},
         "custo_medio_yoy": {"base": "custo_medio", "deslocamento_meses": 12, "comparacao": '%', "kpi": False},
@@ -82,12 +107,40 @@ CATALOGO = {
     },
 }
 
-# Ausência de filtro permanente é declarada explicitamente.
-for definicao in CATALOGO["metricas"].values():
-    if "base" not in definicao:
-        definicao.setdefault("filtro", "TRUE")
-
+# Cartões da Visão geral (de 4 a 7, cada um comparado ao ano anterior). As três KPIs vêm
+# primeiro; duração média e participação das diárias são métricas de apoio, não KPIs.
 CARTOES = ['custo_total', 'quantidade_viagens', 'custo_medio', 'duracao_media', 'participacao_diarias']
+
+
+def validar_catalogo():
+    """Falha cedo se o catálogo estiver incompleto, em vez de assumir um padrão."""
+    for fato, f in CATALOGO["fatos"].items():
+        if not f.get("granularidade"):
+            raise ValueError(f"{fato}: declare a granularidade")
+    metricas = CATALOGO["metricas"]
+    for nome, m in metricas.items():
+        if "base" in m:
+            if m["base"] not in metricas:
+                raise ValueError(f"{nome}: base {m['base']} não existe")
+            continue
+        for campo in ("fato", "formula", "filtro", "kpi", "perguntas"):
+            if campo not in m:
+                raise ValueError(f"{nome}: falta '{campo}'")
+        if m["fato"] not in CATALOGO["fatos"]:
+            raise ValueError(f"{nome}: fato {m['fato']} não existe")
+        if m["kpi"] and not m.get("objetivo"):
+            raise ValueError(f"{nome}: KPI precisa de 'objetivo'")
+        if m["kpi"] and nome not in CARTOES:
+            raise ValueError(f"{nome}: KPI precisa estar na Visão geral (CARTOES)")
+    for nome in CARTOES:
+        if nome not in metricas or f"{nome}_yoy" not in metricas:
+            raise ValueError(f"{nome}: cartão precisa de {nome}_yoy para a comparação com o ano anterior")
+    if not 4 <= len(CARTOES) <= 7:
+        raise ValueError(f"A Visão geral pede de 4 a 7 métricas; há {len(CARTOES)}")
+
+
+validar_catalogo()
+
 
 def sql_simples(metrica, agrupamento, recorte, nome):
     m = CATALOGO["metricas"][metrica]
@@ -99,22 +152,21 @@ def sql_simples(metrica, agrupamento, recorte, nome):
         # Comparações específicas usam a população completa de cada ano.
         if list(agrupamento) != ["ano"] or recorte.strip().upper() != "TRUE":
             raise ValueError(f"{metrica}: use agrupamento=['ano'] sem recorte; selecione o ano no resultado")
-        if con.sql("SELECT ano FROM viagens GROUP BY ano HAVING COUNT(DISTINCT mes) <> 12").fetchall():
+        if con.execute("SELECT ano FROM viagens GROUP BY ano HAVING COUNT(DISTINCT mes) <> 12").fetchall():
             raise ValueError("Comparação anual exige presença dos 12 meses em cada ano")
     colunas = ", ".join([*agrupamento, f"{m['formula']} AS {nome}"])
     return f"""SELECT {colunas} FROM {m['fato']}
-        WHERE ({m.get('filtro', 'TRUE')}) AND ({recorte}) GROUP BY ALL"""
+        WHERE ({m['filtro']}) AND ({recorte}) GROUP BY ALL"""
 
 
 def sql_derivada(metrica, agrupamento, recorte):
-    # A variação se pede com o tempo no agrupamento, nunca no recorte: com o
-    # recorte "ano = 2025", o ano anterior sairia da conta antes da comparação.
     m = CATALOGO["metricas"][metrica]
-    assert "ano" in agrupamento, f"{metrica}: agrupe por ano e escolha a linha do período"
-    assert not re.search(r"\b(ano|mes)\b", recorte), (
-        f"{metrica}: o período vai no agrupamento, e não no recorte; escolha a linha depois")
-    assert m["deslocamento_meses"] % 12 == 0 or "mes" in agrupamento, (
-        f"{metrica}: agrupe também por mes")
+    if "ano" not in agrupamento:
+        raise ValueError(f"{metrica}: agrupe por ano e escolha a linha do período")
+    if re.search(r"\b(ano|mes)\b", recorte):
+        raise ValueError(f"{metrica}: o período vai no agrupamento, e não no recorte; escolha a linha depois")
+    if m["deslocamento_meses"] % 12 != 0 and "mes" not in agrupamento:
+        raise ValueError(f"{metrica}: agrupe também por mes")
     periodo = "ano * 12 + mes" if "mes" in agrupamento else "ano * 12"
     outras = [d for d in agrupamento if d not in ("ano", "mes")]
     juncao = " AND ".join([f"ant.periodo = atual.periodo - {m['deslocamento_meses']}",
@@ -145,9 +197,8 @@ def consulta(metricas, agrupamento=(), recorte="TRUE"):
     return resultado[metricas[0]].item()
 
 
-# 3. Conferência independente: fato atômica sem as views do catálogo.
-# A fato foi conferida contra a trusted no model.py. Aqui verificamos também
-# os recortes anuais e as derivadas, sem fixar números de uma única coleta.
+# 3. Conferências. A primeira (conferir) só olha a gold por outro caminho; a segunda
+# (conferir_trusted) recalcula tudo na trusted, com pandas: outra fonte e outro motor.
 REFERENCIAS = {
     'custo_total': ('SUM(valor_total_viagem)', 'TRUE'),
     'quantidade_viagens': ('COUNT(*)', 'TRUE'),
@@ -181,7 +232,6 @@ def conferir_valor(nome, obtido, esperado):
 
 
 def conferir():
-    # Referência direta: a classificação é consultada por chave, sem usar a view.
     fonte = """(SELECT f.*, year(data_inicio) AS ano, month(data_inicio) AS mes,
         (SELECT i.sigla FROM 'data/gold/dim_instituto.parquet' i
          WHERE i.instituto_sk = f.instituto_sk) AS instituto,
@@ -190,16 +240,16 @@ def conferir():
         FROM 'data/gold/fato_viagem.parquet' f)"""
     for fato, arquivo in (("viagens", "fato_viagem"),
                           ("viagens_duracao", "fato_viagem_duracao")):
-        assert con.sql(f"SELECT COUNT(*) FROM {fato}").fetchone()[0] == con.sql(
-            f"SELECT COUNT(*) FROM 'data/gold/{arquivo}.parquet'").fetchone()[0], fato
-    anos = [r[0] for r in con.sql(f"SELECT DISTINCT ano FROM {fonte} ORDER BY ano").fetchall()]
+        assert escalar(f"SELECT COUNT(*) FROM {fato}") == escalar(
+            f"SELECT COUNT(*) FROM 'data/gold/{arquivo}.parquet'"), fato
+    anos = coluna(f"SELECT DISTINCT ano FROM {fonte} ORDER BY ano")
     valores = {}
     for nome, (expressao, filtro) in REFERENCIAS.items():
-        esperado = con.sql(f"SELECT {expressao} FROM {fonte} WHERE {filtro}").fetchone()[0]
+        esperado = escalar(f"SELECT {expressao} FROM {fonte} WHERE {filtro}")
         conferir_valor(nome, consulta(nome), esperado)
         valores[nome] = {}
         for ano in anos:
-            esperado = con.sql(f"SELECT {expressao} FROM {fonte} WHERE ({filtro}) AND ano = {ano}").fetchone()[0]
+            esperado = escalar(f"SELECT {expressao} FROM {fonte} WHERE ({filtro}) AND ano = {ano}")
             conferir_valor(nome, consulta(nome, recorte=f"ano = {ano}"), esperado)
             valores[nome][ano] = esperado
         print(f"  {nome}: conferida (total e por ano)")
@@ -218,37 +268,63 @@ def conferir():
                     esperado = 100 * (atual / anterior - 1)
             conferir_valor(nome, resultado.at[ano, nome], esperado)
         print(f"  {nome}: conferida contra os valores anuais")
-    # Referências independentes para as quatro comparações anuais.
-    def agregado(ano, expressao, filtro):
-        return con.sql(f"SELECT {expressao} FROM {fonte} WHERE ano = {ano} AND ({filtro})").fetchone()[0]
+    print(f"Catálogo conferido contra a própria gold: {len(CATALOGO['metricas'])} métricas.")
 
-    def razao(a, b):
-        return None if a is None or b in (None, 0) else float(a) / float(b)
 
-    for nome in ("razao_custo_ifba_ifs", "razao_volume_novembro",
-                 "diferenca_custo_inicio_ano", "razao_mediana_duracao"):
-        resultado = consulta(nome, ["ano"]).set_index("ano")
-        for ano in anos:
-            if nome == "razao_custo_ifba_ifs":
-                esperado = razao(agregado(ano, "AVG(valor_total_viagem)", "instituto = 'IFBA'"),
-                                 agregado(ano, "AVG(valor_total_viagem)", "instituto = 'IFS'"))
-            elif nome == "razao_volume_novembro":
-                esperado = razao(agregado(ano, "COUNT(*)", "mes = 11"),
-                                 agregado(ano, "COUNT(*)", "mes <> 11") / 11)
-            elif nome == "diferenca_custo_inicio_ano":
-                a = agregado(ano, "AVG(valor_total_viagem)", "mes IN (1, 2)")
-                b = agregado(ano, "AVG(valor_total_viagem)", "mes NOT IN (1, 2)")
-                esperado = None if a is None or b is None else a - b
-            else:
-                esperado = razao(agregado(ano, "MEDIAN(valor_total_viagem)", "tipo_viagem = 'Nacional' AND duracao_dias BETWEEN 4 AND 7"),
-                                 agregado(ano, "MEDIAN(valor_total_viagem)", "tipo_viagem = 'Nacional' AND duracao_dias = 1"))
-            conferir_valor(nome, resultado.at[ano, nome], esperado)
-        print(f"  {nome}: conferida por ano")
-    print(f"Catálogo conferido: {len(CATALOGO['metricas'])} métricas.")
+def conferir_trusted():
+    """Recalcula as métricas na trusted (pandas) e compara com o catálogo, em todos os anos."""
+    if not TRUSTED.exists():
+        print(f"AVISO: {TRUSTED} não existe; conferência contra a trusted não feita.")
+        return
+    t = pd.read_parquet(TRUSTED)
+    t["ano"] = t["dataInicioAfastamento"].dt.year
+    t["mes"] = t["dataInicioAfastamento"].dt.month
+    t["dias"] = (t["dataFimAfastamento"] - t["dataInicioAfastamento"]).dt.days + 1
+
+    def metricas(g):
+        v, d, p = g["valorTotalViagem"], g["valorTotalDiarias"], g["valorTotalPassagem"]
+        nacional = g["tipoViagem"] == "Nacional"
+        return {
+            "custo_total": v.sum(), "quantidade_viagens": len(g), "custo_medio": v.mean(),
+            "custo_mediano": v.median(), "total_dias": g["dias"].sum(), "duracao_media": g["dias"].mean(),
+            "custo_por_dia": v.sum() / g["dias"].sum(), "total_diarias": d.sum(), "total_passagens": p.sum(),
+            "participacao_diarias": d.sum() / v.sum(), "participacao_passagens": p.sum() / v.sum(),
+            "proporcao_com_passagem": (p > 0).mean(),
+            "proporcao_internacionais": (g["tipoViagem"] == "Internacional").mean(),
+            "custo_mediano_nacional": v[nacional].median(), "custo_medio_agregada": v.mean(),
+            "quantidade_custo_zero": int((v == 0).sum()), "proporcao_custo_zero": (v == 0).mean(),
+            "mediana_diarias": d.median(), "quantidade_viagens_nacionais": int(nacional.sum()),
+        }
+
+    for rotulo, g in [("total", t), *t.groupby("ano")]:
+        recorte = "TRUE" if rotulo == "total" else f"ano = {rotulo}"
+        for nome, esperado in metricas(g).items():
+            conferir_valor(nome, consulta(nome, recorte=recorte), esperado)
+    print(f"  {len(metricas(t))} métricas simples conferidas contra a trusted (total e por ano)")
+
+    for ano, g in t.groupby("ano"):
+        v = g["valorTotalViagem"]
+        novembro = int((g["mes"] == 11).sum())
+        nac = g[g["tipoViagem"] == "Nacional"]
+        esperado = {
+            "razao_custo_ifba_ifs": v[g["orgao.sigla"] == "IFBA"].mean() / v[g["orgao.sigla"] == "IFS"].mean(),
+            "razao_volume_novembro": novembro / ((len(g) - novembro) / 11),
+            "diferenca_custo_inicio_ano": v[g["mes"] <= 2].mean() - v[g["mes"] > 2].mean(),
+            "razao_mediana_duracao": (nac.loc[nac["dias"].between(4, 7), "valorTotalViagem"].median()
+                                      / nac.loc[nac["dias"] == 1, "valorTotalViagem"].median()),
+        }
+        for nome, valor in esperado.items():
+            obtido = consulta(nome, ["ano"]).set_index("ano").at[ano, nome]
+            conferir_valor(nome, obtido, valor)
+    print("  4 comparações anuais conferidas contra a trusted")
+    print("Catálogo conferido contra a trusted.")
 
 
 def conferir_relatorio():
-    """Conferência da coleta documentada em 12/12/2026; não usar para outra coleta."""
+    """Conferência da coleta documentada em 12/12/2026; roda só se a coleta for essa."""
+    if consulta("quantidade_viagens") != 47357:
+        print("Coleta diferente da documentada no relatório; referências do relatório não conferidas.")
+        return
     referencias = [
         ("quantidade_viagens", "ano = 2024", 22419),
         ("quantidade_viagens", "ano = 2025", 24938),
@@ -278,10 +354,6 @@ def conferir_relatorio():
 
 
 if __name__ == "__main__":
-    import argparse
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--conferir-relatorio", action="store_true")
-    args = parser.parse_args()
     conferir()
-    if args.conferir_relatorio:
-        conferir_relatorio()
+    conferir_trusted()
+    conferir_relatorio()
