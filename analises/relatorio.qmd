@@ -1,0 +1,142 @@
+---
+title: "Viagens a serviço: diferenças de custos e planejamento dos recursos"
+subtitle: "Atividade Prática da Etapa 3: da gold ao cliente"
+author:
+  - "Franciele Alves da Silva - 20231SI0012"
+  - "Kaillane Corrêa Martins - 20211SI0023"
+  - "Samuel Chaves de Sá - 20231SI0011"
+lang: pt-BR
+format:
+  html:
+    embed-resources: true
+  typst:
+    papersize: a4
+execute:
+  echo: false
+  warning: false
+---
+
+**Disciplina:** Introdução à Ciência de Dados - Sistemas de Informação - IFMA
+
+**Público-alvo:** Gestor responsável pelo planejamento das despesas com viagens a serviço.
+
+```{python}
+#| label: catalogo
+#| output: false
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path('src').resolve()))
+from catalogo import CATALOGO, CARTOES, consulta
+import pandas as pd
+from IPython.display import display
+
+AZUL, CINZA = '#2563EB', '#94A3B8'
+ANO = 'ano = 2025'
+
+def numero(valor, casas=0):
+    return f'{valor:,.{casas}f}'.replace(',', '_').replace('.', ',').replace('_', '.')
+
+def reais(valor):
+    return 'R$ ' + numero(valor, 2)
+
+def pct(fracao):
+    return numero(fracao * 100, 1) + '%'
+
+```
+
+
+## Resumo
+
+Este relatório é direcionado aos gestores responsáveis pelo planejamento e acompanhamento dos gastos com viagens a serviço dos Institutos Federais da região Nordeste. A análise contempla 47.357 viagens realizadas no período de 2024 a 2025, com dados obtidos do Portal da Transparência.
+
+Os resultados evidenciam diferenças nos custos médios entre os institutos, associação entre a duração das viagens e seus custos, além de variações mensais na demanda. Em 2025, o IFBA manteve um custo médio superior ao triplo do IFS, enquanto as viagens nacionais de maior duração apresentaram custos medianos mais elevados. Entretanto, o pico de viagens observado em novembro de 2024 não se repetiu em 2025.
+
+Ideia principal: o planejamento dos recursos destinados às viagens a serviço deve considerar as diferenças de custos entre os institutos e a duração dos deslocamentos, sem pressupor que os padrões mensais de demanda se repetem de um ano para outro.
+
+<!-- Parte da análise -->
+
+## Anexo
+
+### Indicadores por instituto e ano
+
+```{python}
+#| label: tbl-institutos
+#| tbl-cap: "Custo médio por viagem em reais, por instituto e ano."
+largo = consulta('custo_medio',['instituto','ano']).pivot(index='instituto',columns='ano',values='custo_medio').reset_index()
+largo.columns.name = None
+largo = largo.rename(columns={'instituto':'Instituto'})
+display(largo.style.hide(axis='index').format(precision=2,thousands='.',decimal=',',subset=[2024,2025],na_rep='—'))
+```
+
+### Catálogo de métricas
+
+O catálogo centraliza as definições utilizadas pelo relatório e pelo painel. As métricas são consultadas na camada gold por meio de `consulta()`. Os testes de hipóteses permanecem sob responsabilidade de `analise.py`.
+
+#### Granularidade das fatos
+
+```{python}
+#| label: tbl-fatos
+#| tbl-cap: "Fatos declaradas no catálogo."
+display(pd.DataFrame([{'Fato':nome,'Granularidade':d['granularidade'],'Dimensões':', '.join(d['dimensoes'])} for nome,d in CATALOGO['fatos'].items()]).style.hide(axis='index'))
+```
+
+#### Métricas e KPIs
+
+O objetivo de gestão declarado no catálogo é acompanhar os gastos com viagens a serviço e planejar os recursos. Os três KPIs permitem distinguir mudanças no volume de viagens de mudanças no gasto médio. Para a mesma população, o custo total corresponde ao produto da quantidade de viagens pelo custo médio. A duração média e a participação das diárias complementam a visão geral, sem serem classificadas como KPIs.
+
+```{python}
+#| label: tbl-kpis
+#| tbl-cap: "Indicadores-chave e objetivos gerenciais declarados no catálogo."
+display(pd.DataFrame([{'KPI':d['nome'],'Objetivo':d['objetivo']} for d in CATALOGO['metricas'].values() if d.get('kpi')]).style.hide(axis='index'))
+```
+
+O catálogo contém 19 métricas descritivas, quatro comparações específicas das hipóteses e cinco métricas derivadas anuais. As fórmulas e os filtros são mantidos no código, sem redefinição no relatório. A função `validar_catalogo()` verifica as granularidades, os campos obrigatórios, as referências às fatos e às métricas base, os objetivos dos KPIs e a composição dos cartões da visão geral.
+
+```{python}
+#| label: tbl-metricas
+#| tbl-cap: "Métricas base, fatos e classificação. As fórmulas e filtros completos estão em src/catalogo.py."
+display(pd.DataFrame([{'Métrica':nome,'Fato':d['fato'],'KPI':'Sim' if d['kpi'] else 'Não','Pergunta':d.get('perguntas','')} for nome,d in CATALOGO['metricas'].items() if 'base' not in d]).style.hide(axis='index'))
+```
+
+```{python}
+#| label: tbl-derivadas
+#| tbl-cap: "Métricas de comparação anual."
+display(pd.DataFrame([{'Métrica':nome,'Base':d['base'],'Unidade':d['comparacao']} for nome,d in CATALOGO['metricas'].items() if 'base' in d]).style.hide(axis='index'))
+```
+
+#### Conferência das métricas
+
+A versão final prevê três procedimentos de conferência. A função `conferir()` compara a contagem das views e as 19 métricas descritivas com consultas diretas à gold, além de verificar as cinco variações anuais. A função `conferir_trusted()` recalcula as 19 métricas descritivas e as quatro comparações das hipóteses com Pandas sobre a trusted. A função `conferir_relatorio()` compara indicadores selecionados com os valores documentados na análise de 12/12/2026 quando a contagem total é de 47.357 viagens. Essa contagem é uma condição de execução, não uma identificação inequívoca da coleta.
+
+As consultas destinadas ao painel e ao relatório leem exclusivamente a gold; a trusted é utilizada apenas para conferência independente. A ausência da trusted ou uma contagem diferente da referência histórica gera aviso e impede a respectiva conferência.
+
+Para executar os procedimentos, na raiz do projeto:
+
+```bash
+uv run python src/catalogo.py
+```
+
+**Resultado da execução da versão final**
+
+A execução do catálogo foi concluída sem erros. As 28 métricas foram conferidas por meio de consultas diretas à camada gold, recálculos independentes sobre a camada trusted e comparações com os valores de referência da análise da Etapa 3.
+
+| Conferência | Resultado |
+|---|---|
+| Validação estrutural do catálogo | Aprovada |
+| 19 métricas descritivas contra a gold | Aprovada |
+| 5 métricas derivadas contra os valores anuais | Aprovada |
+| 19 métricas descritivas contra a trusted | Aprovada |
+| 4 comparações anuais contra a trusted | Aprovada |
+| Valores de referência da análise da Etapa 3 | Aprovada |
+
+Não foram identificadas divergências acima das tolerâncias estabelecidas, demonstrando a consistência das métricas nos recortes verificados.
+
+## Para o professor
+
+**O que mudou desde a Etapa 2:** foi implementado o catálogo de métricas sobre as duas fatos da gold, com definições centralizadas, três KPIs e procedimentos de conferência. 
+
+**Onde a equipe travou:** 
+
+**IA utilizada e finalidade:** 
+
+
