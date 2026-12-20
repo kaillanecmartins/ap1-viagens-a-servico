@@ -703,6 +703,78 @@ def sensibilidade(df_ano: pd.DataFrame) -> None:
     print()
 
 
+def resultados() -> dict[str, object]:
+    """Os mesmos calculos do main(), sem imprimir, para o relatorio citar.
+
+    Devolve:
+      condicoes     uma linha por comparacao, com os textos ja formatados
+      vereditos     veredito de cada hipotese (P1, P2, P3)
+      estimativas   valor numerico de cada comparacao em 2025 e em 2024
+      ic            IC de 95% numerico das comparacoes de intervalo
+      extremos      quem ficou em cada ponta em 2025
+      sensibilidade as comparacoes de custo com e sem as viagens de custo zero
+      zeros         viagens de custo zero em 2025, por instituto
+      n_2025        quantidade de viagens na parte guardada
+    """
+    df = carregar()
+    guardado = df[df["ano"] == ANO_GUARDADO]
+    explorado = df[df["ano"] == ANO_EXPLORACAO]
+    base = preparar(guardado)
+    estimado = estatisticas(base, np.ones(base.n))
+    base_2024 = preparar(explorado)
+    estimativas_2024 = estatisticas(base_2024, np.ones(base_2024.n))
+    reamostras = bootstrap(base, np.random.default_rng(SEED))
+    ext = extremos(base)
+
+    linhas, vereditos, ics = [], {h: [] for h in ENUNCIADOS}, {}
+    for lim in LIMITES:
+        estimativa = estimado[lim.chave]
+        ic = intervalo(reamostras[lim.chave])
+        v = veredito_de(lim, estimativa, ic)
+        vereditos[lim.hipotese].append(v)
+        if lim.criterio == "ordem":
+            ic_texto = "-"
+            p_texto = f"{texto_combinatorio(lim.combinatorio)} (combinatório)"
+        else:
+            ics[lim.chave] = ic
+            ic_texto = (f"[{com_unidade(ic[0], lim.unidade)}; "
+                        f"{com_unidade(ic[1], lim.unidade)}]")
+            limites = lim.valor if lim.lado == "entre" else (lim.valor,)
+            p_texto = "; ".join(texto_p(p_valor(reamostras[lim.chave], x))
+                                for x in limites)
+        linhas.append({
+            "Hipótese": lim.hipotese,
+            "Condição": lim.condicao.split(":")[0],
+            "Previsto": texto_lado(lim),
+            "2024": referencia(lim, estimativas_2024),
+            "2025": com_unidade(estimativa, lim.unidade),
+            "IC 95%": ic_texto,
+            "p": p_texto,
+            "Veredito": v,
+        })
+
+    sem_zero = guardado[guardado["valorTotalViagem"] > 0]
+    sem = estatisticas(preparar(sem_zero), np.ones(len(sem_zero)))
+    zeros = (guardado[guardado["valorTotalViagem"] <= 0]
+             .groupby("orgao.sigla").size().sort_values(ascending=False))
+
+    return {
+        "condicoes": pd.DataFrame(linhas),
+        "vereditos": {h: juntar(lista) for h, lista in vereditos.items()},
+        "estimativas": {"2025": estimado, "2024": estimativas_2024},
+        "ic": ics,
+        "extremos": ext,
+        "sensibilidade": {
+            "ifba_menos_maior_rival": (estimado["ifba_menos_maior_rival"],
+                                       sem["ifba_menos_maior_rival"]),
+            "razao_mediana_4a7_1": (estimado["razao_mediana_4a7_1"],
+                                    sem["razao_mediana_4a7_1"]),
+        },
+        "zeros": zeros,
+        "n_2025": len(guardado),
+    }
+
+
 def main() -> None:
     # 1. Limites antes de qualquer leitura dos dados
     mostrar_limites()
