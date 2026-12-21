@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="pt-BR">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Viagens a serviço · Institutos Federais do Nordeste</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@observablehq/plot@0.6.16/dist/plot.umd.min.js"></script>
+  <script src="visoes.js"></script>
+  <style>
+    /* azul é o ano atual; roxo é o que pede atenção (o instituto de maior
+     custo, a faixa de duração comparada no título); cinza é o contexto. Navegação e estrutura
+     ficam em cinza e sem cor. */
+    :root {
+      --fundo: #F8FAFC;
+      --superficie: #FFFFFF;
+      --borda: #E2E8F0;
+      --superficie-2: #F1F5F9;
+      --contexto: #94A3B8;
+      --texto-sec: #64748B;
+      --texto: #334155;
+      --titulo: #0F172A;
+      --primaria: #2563EB;
+      --primaria-clara: #DBEAFE;
+      --acento: #5b39d4;
+      --acento-texto: #5b39d4;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+    }
+
+    body {
+      background: var(--fundo);
+      color: var(--texto);
+      font: 15px/1.45 Roboto, system-ui, sans-serif;
+    }
+
+    main {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 40px 32px 56px;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 24px;
+      border-bottom: 1px solid var(--borda);
+      margin-bottom: 20px;
+    }
+
+    header>div {
+      padding-bottom: 12px;
+    }
+
+    h1 {
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--titulo);
+      letter-spacing: -0.01em;
+    }
+
+    .sub {
+      color: var(--texto-sec);
+      font-size: 14px;
+    }
+
+    nav {
+      display: flex;
+      gap: 4px;
+    }
+
+    nav a {
+      padding: 10px 14px;
+      color: var(--texto-sec);
+      text-decoration: none;
+      font-weight: 500;
+      border-bottom: 2px solid transparent;
+      margin-bottom: -1px;
+    }
+
+    nav a[aria-current="page"] {
+      color: var(--titulo);
+      border-bottom-color: var(--titulo);
+    }
+
+    nav a:focus-visible {
+      outline: 2px solid var(--primaria);
+      outline-offset: 2px;
+    }
+
+    .aba[hidden] {
+      display: none;
+    }
+
+    .aba {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .cartoes {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 16px;
+    }
+
+    /* Os grupos se separam pelo espaço e pelo fundo branco, sem borda */
+    .cartao,
+    .card {
+      background: var(--superficie);
+      border-radius: 12px;
+    }
+
+    .cartao {
+      padding: 18px 18px;
+    }
+
+    .cartao .rotulo {
+      font-size: 13px;
+      color: var(--texto-sec);
+    }
+
+    .cartao .valor {
+      font-size: 26px;
+      font-weight: 700;
+      color: var(--titulo);
+      margin: 4px 0 6px;
+      letter-spacing: -0.02em;
+    }
+
+    .cartao .delta {
+      font-size: 13px;
+      color: var(--texto-sec);
+    }
+
+    .cartao .delta b {
+      color: var(--texto);
+      font-weight: 500;
+    }
+
+    .grade {
+      display: grid;
+      grid-template-columns: 3fr 2fr;
+      gap: 16px;
+    }
+
+    .grade.iguais {
+      grid-template-columns: 1fr 1fr;
+    }
+
+    .card {
+      padding: 20px 22px 14px;
+      min-width: 0;
+    }
+
+    .card h2 {
+      font-size: 16px;
+      font-weight: 500;
+      color: var(--titulo);
+    }
+
+    .card p {
+      font-size: 13px;
+      color: var(--texto-sec);
+      margin: 2px 0 10px;
+    }
+
+    figure {
+      margin: 0;
+    }
+
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      font-size: 14px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    th,
+    td {
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--borda);
+      text-align: right;
+    }
+
+    th {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--texto-sec);
+    }
+
+    th:first-child,
+    td:first-child {
+      text-align: left;
+    }
+
+    td.foco {
+      color: var(--acento-texto);
+      font-weight: 500;
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    footer {
+      margin-top: 20px;
+      font-size: 12px;
+      color: var(--texto-sec);
+    }
+
+    @media (max-width: 1020px) {
+      .cartoes {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    }
+
+    @media (max-width: 860px) {
+      .cartoes {
+        grid-template-columns: repeat(2, 1fr);
+      }
+
+      .grade,
+      .grade.iguais {
+        grid-template-columns: 1fr;
+      }
+
+      header {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 4px;
+      }
+
+      nav {
+        flex-wrap: wrap;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <main>
+
+    <header>
+      <div>
+        <h1>Viagens a serviço dos IFs do Nordeste <span id="ano"></span></h1>
+        <span class="sub" id="contexto"></span>
+      </div>
+      <nav aria-label="Abas">
+        <a href="#geral">Visão geral</a>
+        <a href="#institutos">Institutos</a>
+        <a href="#meses">Meses</a>
+        <a href="#duracao">Duração</a>
+      </nav>
+    </header>
+
+    <section class="aba" id="aba-geral">
+      <div class="cartoes" id="cartoes"></div>
+      <div class="card">
+        <h2 id="t-mensal"></h2>
+        <p>Custo total das viagens por mês de início, em R$ mil</p>
+        <figure id="g-mensal"></figure>
+      </div>
+    </section>
+
+    <section class="aba" id="aba-institutos" hidden>
+      <div class="grade">
+        <div class="card">
+          <h2 id="t-instituto"></h2>
+          <p id="s-instituto"></p>
+          <figure id="g-instituto"></figure>
+        </div>
+        <div class="card">
+          <h2 id="t-instituto-anos"></h2>
+          <p>Custo médio por viagem em cada ano, em R$</p>
+          <table id="tab-instituto"></table>
+        </div>
+      </div>
+    </section>
+
+    <section class="aba" id="aba-meses" hidden>
+      <div class="grade iguais">
+        <div class="card">
+          <h2 id="t-volume"></h2>
+          <p id="s-volume"></p>
+          <figure id="g-volume"></figure>
+        </div>
+        <div class="card">
+          <h2 id="t-custo-mes"></h2>
+          <p>Custo médio por viagem em cada mês de início, em R$</p>
+          <figure id="g-custo-mes"></figure>
+        </div>
+      </div>
+    </section>
+
+    <section class="aba" id="aba-duracao" hidden>
+      <div class="grade">
+        <div class="card">
+          <h2 id="t-duracao"></h2>
+          <p id="s-duracao"></p>
+          <figure id="g-duracao"></figure>
+        </div>
+        <div class="card">
+          <h2 id="t-duracao-anos"></h2>
+          <p>Mediana do custo das viagens nacionais em cada ano, em R$</p>
+          <table id="tab-duracao"></table>
+        </div>
+      </div>
+    </section>
+
+    <footer>Os números e os títulos vêm do painel.py, que calcula cada métrica do catálogo sobre a gold. Esta página só
+      desenha. Os dados cobrem 2024 e 2025: cada comparação tem um só ano de referência.</footer>
+  </main>
+
+  <script>
+    const V = window.VISOES;
+    if (!V) {
+      document.querySelector("main").innerHTML =
+        "<p>Faltam os dados: rode <code>uv run python src/painel.py</code> na pasta do projeto e recarregue esta página.</p>";
+      throw new Error("painel/visoes.js não encontrado");
+    }
+    const C = getComputedStyle(document.documentElement);
+    const cor = n => C.getPropertyValue(n).trim();
+    const br = (v, casas = 0) => v.toLocaleString("pt-BR", { minimumFractionDigits: casas, maximumFractionDigits: casas });
+    const el = id => document.getElementById(id);
+    const largura = id => el(id).clientWidth;
+    const base = { style: { fontFamily: "Roboto, sans-serif", fontSize: "12px", color: cor("--texto-sec") } };
+    const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+    const ROTULO_FAIXA = { "1": "1 dia", "2–3": "2 a 3 dias", "4–7": "4 a 7 dias", "8+": "8 dias ou mais" };
+
+    el("ano").textContent = V.ano;
+    el("contexto").textContent = `comparação com ${V.anterior} · fonte: camada gold`;
+
+    const corAno = a => String(a) === String(V.ano) ? cor("--primaria") : cor("--contexto");
+
+    // linha mensal dos dois anos: o ano atual em azul, o anterior em cinza, cada um rotulado no fim
+    function linhaMensal(idFigura, serie, y, dica, faixa = null) {
+      const fim = serie.filter(d => d.mes === 12).sort((a, b) => b[y] - a[y]);
+      const alto = fim.slice(0, 1), baixo = fim.slice(1);
+      el(idFigura).replaceChildren(Plot.plot({
+        ...base, width: largura(idFigura), height: 280, marginLeft: 44, marginRight: 44,
+        x: { domain: [1, 12], ticks: 12, tickFormat: m => MESES[m - 1], label: null },
+        y: { label: null, tickFormat: v => br(v), zero: true },
+        marks: [
+          ...(faixa ? [
+            Plot.rectX([0], { x1: faixa[0], x2: faixa[1] + 0.4, fill: cor("--acento"), fillOpacity: 0.18 }),
+            Plot.text([faixa.map(m => MESES[m - 1]).join("–")], {
+              x: (faixa[0] + faixa[1] + 0.4) / 2, frameAnchor: "top", dy: 6,
+              fontWeight: 500, fill: cor("--acento-texto")
+            }),
+            Plot.dot(serie.filter(d => String(d.ano) === String(V.ano) && d.mes >= faixa[0] && d.mes <= faixa[1]),
+              { x: "mes", y, r: 5, fill: cor("--acento"), stroke: "white" }),
+          ] : []),
+          Plot.lineY(serie, { x: "mes", y, z: "ano", strokeWidth: 2, stroke: d => corAno(d.ano) }),
+          // os dois anos podem terminar quase no mesmo valor: o rótulo mais alto sobe e o outro desce
+          ...[[alto, -6], [baixo, 6]].map(([dados, dy]) =>
+            Plot.text(dados, {
+              x: "mes", y, text: "ano", dx: 8, dy,
+              textAnchor: "start", fontWeight: 500, fill: d => corAno(d.ano)
+            })),
+          Plot.tip(serie, Plot.pointerX({ x: "mes", y, title: d => `${MESES[d.mes - 1]} ${d.ano}: ${dica(d)}` })),
+        ],
+      }));
+    }
+
+    const DESENHO = {
+      geral() {
+        const M = V.cartoes;
+
+        const vari = k => {
+          const d = M[k].variacao, u = M[k].unidade === "%" ? "%" : " p.p.";
+          return `<b>${d >= 0 ? "▲" : "▼"} ${br(Math.abs(d), 1)}${u}</b>`;
+        };
+        const cartoes = [
+          ["Custo total", `R$ ${br(M.custo_total.atual / 1e6, 2)} mi`, vari("custo_total")],
+          ["Viagens", br(M.quantidade_viagens.atual), vari("quantidade_viagens")],
+          ["Custo médio por viagem", `R$ ${br(M.custo_medio.atual)}`, vari("custo_medio")],
+          ["Duração média", `${br(M.duracao_media.atual, 1)} dias`, vari("duracao_media")],
+          ["Diárias no custo", `${br(100 * M.participacao_diarias.atual, 1)}%`, vari("participacao_diarias")],
+        ];
+        el("cartoes").innerHTML = cartoes.map(([r, v, d]) =>
+          `<div class="cartao"><div class="rotulo">${r}</div><div class="valor">${v}</div><div class="delta">${d} contra ${V.anterior}</div></div>`).join("");
+
+        el("t-mensal").textContent = V.titulos.mensal;
+        linhaMensal("g-mensal", V.mensal.map(d => ({ ano: String(d.ano), mes: d.mes, mil: d.custo / 1000 })),
+          "mil", d => `R$ ${br(d.mil)} mil`);
+      },
+
+      institutos() {
+        const atual = V.institutos.filter(d => d.ano === V.ano).sort((a, b) => b.custo_medio - a.custo_medio);
+        el("t-instituto").textContent = V.titulos.instituto;
+        el("s-instituto").textContent = `Custo médio por viagem de ${V.ano}, em R$, e o número de viagens de cada instituto`;
+        el("g-instituto").replaceChildren(Plot.plot({
+          ...base, width: largura("g-instituto"), height: 330, marginLeft: 76, marginRight: 130,
+          x: { axis: null, domain: [0, atual[0].custo_medio * 1.1] },
+          y: { domain: atual.map(d => d.instituto), label: null, tickSize: 0 },
+          marks: [
+            Plot.barX(atual, {
+              y: "instituto", x: "custo_medio", rx: 3,
+              fill: d => V.destaque_instituto.includes(d.instituto) ? cor("--acento") : cor("--contexto")
+            }),
+            Plot.text(atual, {
+              y: "instituto", x: "custo_medio", dx: 6, textAnchor: "start", fontWeight: 500,
+              text: d => `${br(d.custo_medio)}  ·  ${br(d.quantidade_viagens)} viag.`, fill: cor("--texto")
+            }),
+          ],
+        }));
+
+        const anos = [...new Set(V.institutos.map(d => d.ano))].sort();
+        const v = (i, a) => V.institutos.find(d => d.instituto === i && d.ano === a).custo_medio;
+        el("t-instituto-anos").textContent = V.titulos.instituto_anos;
+        el("tab-instituto").innerHTML = `<thead><tr><th>Instituto</th>${anos.map(a => `<th>${a}</th>`).join("")}</tr></thead><tbody>` +
+          atual.map(d => d.instituto).map(i => `<tr><td>${i}</td>${anos.map(a => `<td class="${V.destaque_instituto.includes(i) && a === V.ano ? "foco" : ""}">${br(v(i, a))}</td>`).join("")}</tr>`).join("") +
+          "</tbody>";
+      },
+
+      meses() {
+        const serie = V.meses.map(d => ({ ...d, ano: String(d.ano) }));
+        el("t-volume").textContent = V.titulos.volume;
+        el("s-volume").textContent = V.subtitulos.volume;
+        linhaMensal("g-volume", serie, "quantidade_viagens", d => `${br(d.quantidade_viagens)} viagens`);
+        el("t-custo-mes").textContent = V.titulos.custo_mes;
+        linhaMensal("g-custo-mes", serie, "custo_medio", d => `R$ ${br(d.custo_medio)}`, [1, 2]);
+      },
+
+      duracao() {
+        const faixas = V.ordem_faixas;
+        const atual = faixas.map(f => V.duracao.find(d => d.ano === V.ano && d.faixa_duracao === f));
+        el("t-duracao").textContent = V.titulos.duracao;
+        el("s-duracao").textContent = `Mediana do custo de ${V.ano}, em R$, e o número de viagens nacionais de cada faixa`;
+        el("g-duracao").replaceChildren(Plot.plot({
+          ...base, width: largura("g-duracao"), height: 220, marginLeft: 100, marginRight: 130,
+          x: { axis: null, domain: [0, Math.max(...atual.map(d => d.custo_mediano_nacional)) * 1.1] },
+          // as faixas são ordinais: ficam na ordem da duração e não na ordem do valor
+          y: { domain: faixas.map(f => ROTULO_FAIXA[f]), label: null, tickSize: 0 },
+          marks: [
+            Plot.barX(atual, {
+              y: d => ROTULO_FAIXA[d.faixa_duracao], x: "custo_mediano_nacional", rx: 3,
+              fill: d => d.faixa_duracao === V.destaque_faixa ? cor("--acento") : cor("--contexto")
+            }),
+            Plot.text(atual, {
+              y: d => ROTULO_FAIXA[d.faixa_duracao], x: "custo_mediano_nacional", dx: 6,
+              textAnchor: "start", fontWeight: 500,
+              text: d => `${br(d.custo_mediano_nacional)}  ·  ${br(d.quantidade_viagens_nacionais)} viag.`,
+              fill: cor("--texto")
+            }),
+          ],
+        }));
+        const anos = [...new Set(V.duracao.map(d => d.ano))].sort();
+        const v = (f, a) => V.duracao.find(d => d.faixa_duracao === f && d.ano === a).custo_mediano_nacional;
+        el("t-duracao-anos").textContent = V.titulos.duracao_anos;
+        el("tab-duracao").innerHTML = `<thead><tr><th>Duração</th>${anos.map(a => `<th>${a}</th>`).join("")}</tr></thead><tbody>` +
+          faixas.map(f => `<tr><td>${ROTULO_FAIXA[f]}</td>${anos.map(a => `<td class="${f === V.destaque_faixa && a === V.ano ? "foco" : ""}">${br(v(f, a))}</td>`).join("")}</tr>`).join("") +
+          "</tbody>";
+      },
+    };
+
+    function mostrar() {
+      const id = DESENHO[location.hash.slice(1)] ? location.hash.slice(1) : "geral";
+      for (const s of document.querySelectorAll(".aba")) s.hidden = s.id !== `aba-${id}`;
+      for (const a of document.querySelectorAll("nav a")) {
+        if (a.hash === `#${id}`) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+      }
+      DESENHO[id]();
+    }
+    addEventListener("hashchange", mostrar);
+    addEventListener("resize", mostrar);
+    mostrar();
+  </script>
+</body>
+
+</html>
