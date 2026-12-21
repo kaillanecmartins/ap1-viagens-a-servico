@@ -44,6 +44,39 @@ def pct(fracao):
 
 ```
 
+```{python}
+#| label: analise
+#| output: false
+# Vereditos da parte guardada (2025), calculados por src/analise.py sobre a trusted.
+import matplotlib.pyplot as plt
+from matplotlib.ticker import FuncFormatter
+from analise import resultados, N_BOOT, SEED
+
+R = resultados()
+E25, E24 = R['estimativas']['2025'], R['estimativas']['2024']
+IC = R['ic']
+EXT = R['extremos']
+
+def faixa_ic(chave, casas=2):
+    lo, hi = IC[chave]
+    return f'{numero(lo, casas)} a {numero(hi, casas)}'
+
+def faixa_ic_reais(chave):
+    lo, hi = IC[chave]
+    return f'{reais(lo)} a {reais(hi)}'
+
+eixo_reais = FuncFormatter(lambda v, _: 'R$ ' + numero(v))
+eixo_numero = FuncFormatter(lambda v, _: numero(v))
+
+plt.rcParams.update({'font.size': 9, 'axes.spines.top': False, 'axes.spines.right': False})
+
+mensal = consulta('quantidade_viagens', ['ano', 'mes']).pivot(index='mes', columns='ano', values='quantidade_viagens')
+seg_semestre = {ano: mensal.loc[[9, 10, 11], ano].sum() / mensal[ano].sum() for ano in (2024, 2025)}
+medianas = consulta('custo_mediano_nacional', ['ano', 'faixa_duracao']).pivot(index='faixa_duracao', columns='ano', values='custo_mediano_nacional')
+FAIXAS_REL = ['1', '2–3', '4–7', '8+']
+medianas = medianas.loc[FAIXAS_REL]
+```
+
 
 ## Resumo
 
@@ -53,7 +86,98 @@ Os resultados evidenciam diferenças nos custos médios entre os institutos, ass
 
 Ideia principal: o planejamento dos recursos destinados às viagens a serviço deve considerar as diferenças de custos entre os institutos e a duração dos deslocamentos, sem pressupor que os padrões mensais de demanda se repetem de um ano para outro.
 
-<!-- Parte da análise -->
+## Três decisões para o planejamento
+
+Na exploração, olhamos só as viagens de 2024 e escrevemos três previsões para 2025. O ano de 2025 ficou guardado até agora. O `src/analise.py` confere essas previsões nas `{python} numero(R['n_2025'])` viagens de 2025.
+
+Antes de qualquer cálculo, o script registra, para cada comparação, a menor diferença que mudaria a conclusão e o motivo dela. Depois calcula a diferença, o intervalo de confiança de 95% e o p-valor, com `{python} numero(N_BOOT)` reamostras bootstrap e semente fixa (`{python} SEED`). A regra de decisão é a da aula: se o intervalo fica inteiro do lado previsto do limite, a previsão se confirma; se fica inteiro do outro lado, não se confirma; se cruza o limite, os dados não decidem. As previsões de posição (quem fica em primeiro ou em último) são decididas pela repetição da ordem.
+
+```{python}
+#| label: tbl-vereditos
+#| tbl-cap: "Previsões feitas com os dados de 2024 e veredito na parte guardada (2025)."
+from analise import ENUNCIADOS
+display(pd.DataFrame([{'Hipótese': h, 'Previsão para 2025': ENUNCIADOS[h], 'Veredito': v.capitalize()}
+                      for h, v in R['vereditos'].items()]).style.hide(axis='index'))
+```
+
+### O IFBA custa cerca de três vezes o IFS: o orçamento deve ser planejado por instituto
+
+Pelo segundo ano seguido, o IFBA tem o maior custo médio por viagem (`{python} reais(EXT['media_ifba'])` em 2025) e o IFS, o menor (`{python} reais(EXT['media_ifs'])`). O IFBA custa `{python} numero(E25['razao_ifba_ifs'], 2)` vezes o IFS, com intervalo de 95% de `{python} faixa_ic('razao_ifba_ifs')` vezes. O limite era 2: até o dobro, a diferença caberia nas variações de duração, passagem e destino vistas em 2024. Como o intervalo inteiro ficou acima de 2, a **P1 se confirmou**.
+
+**Decisão:** planejar a verba de viagens com o custo médio de cada instituto, e não com uma média única para a rede. Uma média geral subestima o gasto do IFBA e superestima o do IFS.
+
+**Próximo passo:** entender a origem da diferença. O número de campi, as distâncias dentro de cada estado e os cursos oferecidos são explicações possíveis, mas não foram testadas neste trabalho.
+
+```{python}
+#| label: fig-p1
+#| fig-cap: "Custo médio por viagem em 2025, por instituto. Os pontos mostram 2024."
+#| fig-width: 6.5
+#| fig-height: 3.2
+p1 = consulta('custo_medio', ['instituto', 'ano']).pivot(index='instituto', columns='ano', values='custo_medio').sort_values(2025)
+cores = [AZUL if s in ('IFBA', 'IFS') else CINZA for s in p1.index]
+fig, ax = plt.subplots()
+ax.barh(p1.index, p1[2025], color=cores)
+ax.scatter(p1[2024], p1.index, color='black', s=12, zorder=3, label='2024')
+ax.xaxis.set_major_formatter(eixo_reais)
+ax.legend(frameon=False, loc='lower right')
+plt.tight_layout()
+plt.show()
+```
+
+### Cada faixa de duração custa bem mais que a anterior: a duração serve para estimar o custo
+
+Nas viagens nacionais, a mediana do custo cresceu nas quatro faixas de duração em 2025, como em 2024 (@fig-p3). A mediana de 4 a 7 dias foi `{python} numero(E25['razao_mediana_4a7_1'], 2)` vezes a de 1 dia, com intervalo de 95% de `{python} faixa_ic('razao_mediana_4a7_1')`. O intervalo ficou inteiro dentro da faixa prevista, de 8 a 16 vezes, e a **P3 se confirmou**.
+
+**Decisão:** usar a mediana de cada faixa como estimativa inicial do custo de uma viagem planejada. Em 2025, foram `{python} reais(medianas.loc['1', 2025])` para 1 dia, `{python} reais(medianas.loc['2–3', 2025])` para 2 a 3 dias, `{python} reais(medianas.loc['4–7', 2025])` para 4 a 7 dias e `{python} reais(medianas.loc['8+', 2025])` para 8 dias ou mais. A mediana é preferível à média porque poucas viagens muito caras puxariam a média para cima.
+
+```{python}
+#| label: fig-p3
+#| fig-cap: "Mediana do custo das viagens nacionais, por faixa de duração (dias)."
+#| fig-width: 6.5
+#| fig-height: 2.8
+import numpy as np
+x = np.arange(len(FAIXAS_REL))
+fig, ax = plt.subplots()
+ax.bar(x - 0.2, medianas[2024], width=0.4, color=CINZA, label='2024')
+ax.bar(x + 0.2, medianas[2025], width=0.4, color=AZUL, label='2025')
+ax.set_xticks(x, [f + (' dia' if f == '1' else ' dias') for f in FAIXAS_REL])
+ax.yaxis.set_major_formatter(eixo_reais)
+ax.legend(frameon=False)
+plt.tight_layout()
+plt.show()
+```
+
+### O pico de novembro não se repetiu: a verba deve reforçar o segundo semestre, não um mês
+
+Em 2024, novembro concentrou `{python} numero(E24['razao_nov_media_outros'], 2)` vezes a média de viagens dos outros meses. Em 2025, essa razão caiu para `{python} numero(E25['razao_nov_media_outros'], 2)`, com intervalo de 95% de `{python} faixa_ic('razao_nov_media_outros')`, inteiro abaixo do limite de 2. Outubro (`{python} numero(mensal.loc[10, 2025])` viagens) ficou à frente de novembro (`{python} numero(mensal.loc[11, 2025])`). Por isso a **P2 não se confirmou**.
+
+As outras duas partes da P2 se repetiram. Janeiro teve o menor número de viagens nos dois anos. Janeiro e fevereiro também foram mais baratos que o resto do ano: em 2025, a diferença no custo médio foi de `{python} reais(E25['custo_janfev_menos_outros'])`, com intervalo de `{python} faixa_ic_reais('custo_janfev_menos_outros')`.
+
+**Decisão:** reservar mais verba para setembro, outubro e novembro em conjunto, e não para novembro isoladamente. Esses três meses concentraram `{python} pct(seg_semestre[2024])` das viagens em 2024 e `{python} pct(seg_semestre[2025])` em 2025. O início do ano pode receber menos recursos.
+
+```{python}
+#| label: fig-p2
+#| fig-cap: "Quantidade de viagens por mês de início."
+#| fig-width: 6.5
+#| fig-height: 2.8
+meses = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
+fig, ax = plt.subplots()
+ax.axvspan(8.5, 11.5, color=AZUL, alpha=0.08)
+ax.plot(mensal.index, mensal[2024], color=CINZA, marker='o', markersize=3, label='2024')
+ax.plot(mensal.index, mensal[2025], color=AZUL, marker='o', markersize=3, label='2025')
+ax.set_xticks(range(1, 13), meses)
+ax.yaxis.set_major_formatter(eixo_numero)
+ax.legend(frameon=False)
+plt.tight_layout()
+plt.show()
+```
+
+### Limitações
+
+- **Viagens de custo zero.** Em 2025, `{python} numero(R['zeros'].sum())` viagens têm custo zero, `{python} numero(R['zeros'].iloc[0])` delas do `{python} R['zeros'].index[0]`. Sem elas, a vantagem do IFBA sobre o segundo colocado cai de `{python} reais(R['sensibilidade']['ifba_menos_maior_rival'][0])` para `{python} reais(R['sensibilidade']['ifba_menos_maior_rival'][1])`, e a razão da P3 vai de `{python} numero(R['sensibilidade']['razao_mediana_4a7_1'][0], 2)` para `{python} numero(R['sensibilidade']['razao_mediana_4a7_1'][1], 2)`. Nenhum veredito muda.
+- **Posições isoladas.** Acertar só quem fica em primeiro entre 11 institutos tem chance de 1 em 11 (p = 0,09), que não chega a 0,05. Por isso a P1 se apoia também no intervalo da razão IFBA/IFS.
+- **Dois anos.** Uma previsão confirmada em um ano não garante o mesmo padrão nos seguintes. Vale repetir a conferência com 2026.
+- **Causas.** Os testes mostram que as diferenças se repetem, mas não explicam por que existem.
 
 ## Anexo
 
@@ -66,6 +190,41 @@ largo = consulta('custo_medio',['instituto','ano']).pivot(index='instituto',colu
 largo.columns.name = None
 largo = largo.rename(columns={'instituto':'Instituto'})
 display(largo.style.hide(axis='index').format(precision=2,thousands='.',decimal=',',subset=[2024,2025],na_rep='—'))
+```
+
+### Conferência das hipóteses
+
+Saída completa do `src/analise.py`, uma linha por comparação. Nas comparações de posição, o p aparece como fração: é combinatório, a chance de a ordem prevista se repetir por acaso, e o veredito vem da ordem. Nas demais, o p testa a igualdade ao limite e o veredito vem do intervalo de 95%. Valores em reais, viagens ou vezes, conforme a comparação.
+
+```{python}
+#| label: tbl-condicoes
+#| tbl-cap: "Comparações conferidas em 2025, com o valor de 2024 como referência. Diferenças de custo em reais."
+#| tbl-colwidths: [5, 27, 11, 10, 10, 15, 9, 13]
+from IPython.display import Markdown
+# Rótulos curtos, na ordem de LIMITES em src/analise.py, para a tabela caber na página.
+ROTULOS = ['IFBA em 1º: IFBA − 2º colocado', 'IFS em último: penúltimo − IFS', 'Razão IFBA / IFS',
+           'Novembro em 1º: nov. − 2º mês', 'Razão nov. / média dos outros', 'Janeiro em último: penúltimo − jan.',
+           'Custo médio jan.–fev. − outros', 'Mediana 2–3 dias − 1 dia', 'Mediana 4–7 dias − 2–3 dias',
+           'Mediana 8+ dias − 4–7 dias', 'Razão mediana 4–7 dias / 1 dia']
+curta = R['condicoes'].copy()
+curta.insert(1, 'Comparação', ROTULOS)
+curta['Limite'] = curta['Previsto'].str.replace(' vezes', '').str.replace(' viagens', '').str.replace('acima de', '>').str.replace('abaixo de', '<')
+for col in ('2024', '2025', 'IC 95%'):
+    curta[col] = curta[col].str.replace(' vezes', '').str.replace(' viagens', '')
+curta['p'] = curta['p'].str.replace(r' = [\d,]+ \(combinatório\)', '', regex=True)
+curta['Veredito'] = curta['Veredito'].str.replace('não confirmada', 'não conf.')
+for col in ('Limite', '2024', '2025', 'IC 95%'):
+    curta[col] = curta[col].str.replace('R$ ', '', regex=False)
+colunas = ['Hipótese', 'Comparação', 'Limite', '2024', '2025', 'IC 95%', 'p', 'Veredito']
+linhas_md = ['| ' + ' | '.join([''] + colunas[1:]) + ' |', '|' + '---|' * len(colunas)]
+linhas_md += ['| ' + ' | '.join(str(v) for v in linha) + ' |' for linha in curta[colunas].itertuples(index=False)]
+Markdown('\n'.join(linhas_md))
+```
+
+Para reproduzir, na raiz do projeto:
+
+```bash
+uv run python src/analise.py
 ```
 
 ### Catálogo de métricas
@@ -137,6 +296,9 @@ Não foram identificadas divergências acima das tolerâncias estabelecidas, dem
 
 **Onde a equipe travou:** 
 
-**IA utilizada e finalidade:** 
+**IA utilizada e finalidade:** a equipe usou o Claude, da Anthropic, em duas frentes:
+
+- **Formatação dos arquivos `.qmd`.** O Claude ajudou a organizar a estrutura dos documentos Quarto: títulos, tabelas, legendas, blocos de código e saída em PDF. O conteúdo e as conclusões são da equipe.
+- **Desenvolvimento do `src/analise.py`.** O Claude auxiliou na escrita do código que confere as hipóteses em 2025: o registro dos limites antes do cálculo, o bootstrap com semente fixa, o intervalo de confiança de 95% e a regra de veredito. A equipe definiu as hipóteses e os limites, revisou o código e conferiu os resultados de 2024 contra os da exploração. 
 
 
