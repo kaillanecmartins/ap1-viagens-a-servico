@@ -114,6 +114,8 @@ uv sync
 uv run python src/ingest.py
 ```
 
+A coleta é idempotente: se um órgão e período já tiverem sido coletados, uma nova execução não realiza novamente aquela coleta.
+
 ### 4. Gerar o diagnóstico dos dados
 
 ```bash
@@ -144,13 +146,15 @@ uv run quarto render analises/estrela.qmd
 uv run python src/model.py
 ```
 
-A coleta é idempotente: se um órgão e período já tiverem sido coletados, uma nova execução não realiza novamente aquela coleta.
-
-### 9. Executar a Análise
+### 9. Conferir as hipóteses
 
 ```bash
 uv run python src/analise.py
 ```
+
+Confere, nas viagens de 2025, as três previsões feitas com os dados de 2024 na exploração. Antes de qualquer cálculo, o script registra para cada comparação a menor diferença que mudaria a conclusão e o motivo dela. Depois calcula o valor de 2025, o intervalo de confiança de 95% e o p-valor por bootstrap (10.000 reamostras, semente fixa 20261207). Duas execuções dão os mesmos números.
+
+Regra de veredito: intervalo inteiro do lado previsto do limite → confirmada; inteiro do outro lado → não confirmada; cruzando o limite → os dados não decidem.
 
 ### 10. Executar o catálogo de métricas
 
@@ -161,6 +165,14 @@ uv run python src/catalogo.py
 ```
 
 O catálogo centraliza as definições e os cálculos das métricas utilizadas no painel e no relatório.
+
+### 11. Gerar o relatório
+
+```bash
+uv run quarto render analises/relatorio.qmd --to typst
+```
+
+Gera `analises/relatorio.pdf`. Requer a gold (passo 8) e a trusted (passo 5): os números vêm do `catalogo.py` e do `analise.py`, e nenhum é copiado à mão. O bootstrap acrescenta cerca de 10 segundos à renderização.
 
 ## Resultados
 
@@ -214,6 +226,14 @@ O `model.py` grava um arquivo Parquet por tabela do modelo estrela:
 | `fato_viagem_duracao`      | 121    | por ano, instituto, tipo e faixa de duração           |
 
 O script confere o gold contra a trusted (contagem e soma de cada medida) e para sem gravar se algo não bater.
+
+### Conferência das hipóteses
+
+| Hipótese | Previsão para 2025 | Resultado em 2025 | Veredito |
+|---|---|---|---|
+| P1 | IFBA com o maior custo médio, IFS com o menor, razão acima de 2 | razão 3,26 (IC 95%: 2,80 a 3,82) | Confirmada |
+| P2 | Novembro com o dobro da média dos outros meses | razão 1,63 (IC 95%: 1,57 a 1,69); outubro foi o pico | Não confirmada |
+| P3 | Mediana do custo cresce com a duração; razão 4–7 dias / 1 dia entre 8 e 16 | razão 12,29 (IC 95%: 11,92 a 12,35) | Confirmada |
 
 ### Catálogo de métricas
 
