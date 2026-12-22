@@ -4,6 +4,18 @@ Projeto da disciplina de Introdução à Ciência de Dados para coleta e anális
 
 Os dados são obtidos da **API de Dados do Portal da Transparência do Governo Federal**, utilizando o endpoint `/viagens`. A coleta considera os anos de **2024 e 2025**, em períodos mensais, para os 11 Institutos Federais selecionados.
 
+## Pré-requisitos
+
+- Python 3.13 ou superior.
+- Gerenciador de dependências uv.
+- Git.
+- Navegador web.
+- Conexão com a internet para a coleta e para o carregamento das bibliotecas do painel.
+
+As dependências Python e o Quarto CLI são gerenciados pelo uv.
+
+O relatório é renderizado em PDF utilizando Typst.
+
 ## Chave da API
 
 A API utiliza uma chave de acesso. caso ainda não possua uma chave de api do portal da transparência, é necessário se cadastrar em: [Cadastrar E-mail](https://portaldatransparencia.gov.br/api-de-dados/cadastrar-email)
@@ -166,13 +178,31 @@ uv run python src/catalogo.py
 
 O catálogo centraliza as definições e os cálculos das métricas utilizadas no painel e no relatório.
 
-### 11. Gerar o relatório
+### 11. Gerar o painel de indicadores
+
+Após a geração da camada gold e a conferência do catálogo de métricas, execute:
+
+```bash
+uv run python src/painel.py
+```
+
+O script consulta as métricas do catálogo e gera o arquivo `painel/visoes.js`, utilizado pelo painel HTML.
+
+Para visualizar os resultados, abra o arquivo `painel/painel.html` em um navegador.
+
+O painel utiliza bibliotecas JavaScript carregadas por CDN, sendo necessária conexão com a internet para carregar essas dependências.
+
+Sempre que os dados ou as métricas forem alterados, execute novamente o script para atualizar o painel.
+
+### 12. Gerar o relatório
 
 ```bash
 uv run quarto render analises/relatorio.qmd --to typst
 ```
 
-Gera `analises/relatorio.pdf`. Requer a gold (passo 8) e a trusted (passo 5): os números vêm do `catalogo.py` e do `analise.py`, e nenhum é copiado à mão. O bootstrap acrescenta cerca de 10 segundos à renderização.
+O comando gera `analises/relatorio.pdf`.
+
+O relatório utiliza as métricas do catálogo e os resultados da análise confirmatória, sendo necessárias as camadas trusted e gold.
 
 ## Resultados
 
@@ -198,14 +228,25 @@ O `transform.py` grava `data/trusted/viagens.parquet`, com os dados limpos e val
 
 Colunas criadas no tratamento (indicam o que foi preenchido pela equipe, e não medido pela fonte):
 
-| Coluna                                                                        | Significado                                                                   |
-| ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `cargo_imputado`                                                              | `cargo.descricao` estava vazio e foi preenchido com "Não informado"           |
-| `descricaoPoder_imputada`, `cnpj_imputada`, `sigla_imputada`, `nome_imputada` | O bloco `unidadeGestoraResponsavel.*` estava vazio e foi preenchido pela moda |
+| Coluna                                                      | Significado                                                                 |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `cargo_imputado`                                            | A descrição do cargo estava ausente e foi preenchida com "Não informado".   |
+| `sigla_imputada`                                            | A sigla da UGR estava ausente e foi derivada da sigla do órgão solicitante. |
+| `descricaoPoder_imputada`, `cnpj_imputada`, `nome_imputada` | Informações ausentes da UGR sinalizadas durante o tratamento.               |
 
 Para usar só os valores originais da fonte, filtre pelas flags (por exemplo, `cargo_imputado == False`). Para saber a que instituto a viagem pertence, use `orgao.sigla`, que é sempre preenchida.
 
 Outras decisões do tratamento: a coluna `beneficiario.nis`, vazia em 100% dos registros, foi descartada. Em 3 viagens da unidade "Sigilosa", `beneficiario.cpfFormatado` e `cargo.codigoSIAPE` estão ausentes, e o contrato aceita isso apenas nessa unidade.
+
+#### Tratamento da Unidade Gestora Responsável
+
+A imputação pela moda foi substituída após a identificação de incompatibilidades em 624 dos 626 registros preenchidos, correspondendo a 99,7%.
+
+Nos registros completos, verificou-se uma correspondência de 100% entre a sigla da Unidade Gestora Responsável e a sigla do órgão solicitante. Por isso, a sigla ausente passou a ser derivada de `orgao.sigla`, enquanto os demais campos ausentes foram identificados como "Não informado".
+
+As flags permitem distinguir as informações preenchidas durante o tratamento daquelas originalmente disponibilizadas pela fonte.
+
+Essa derivação constitui uma suposição fundamentada nos dados observados e não garante a recuperação da informação original.
 
 ### data/quarentena/
 
@@ -229,11 +270,11 @@ O script confere o gold contra a trusted (contagem e soma de cada medida) e para
 
 ### Conferência das hipóteses
 
-| Hipótese | Previsão para 2025 | Resultado em 2025 | Veredito |
-|---|---|---|---|
-| P1 | IFBA com o maior custo médio, IFS com o menor, razão acima de 2 | razão 3,26 (IC 95%: 2,80 a 3,82) | Confirmada |
-| P2 | Novembro com o dobro da média dos outros meses | razão 1,63 (IC 95%: 1,57 a 1,69); outubro foi o pico | Não confirmada |
-| P3 | Mediana do custo cresce com a duração; razão 4–7 dias / 1 dia entre 8 e 16 | razão 12,29 (IC 95%: 11,92 a 12,35) | Confirmada |
+| Hipótese | Previsão para 2025                                                         | Resultado em 2025                                    | Veredito       |
+| -------- | -------------------------------------------------------------------------- | ---------------------------------------------------- | -------------- |
+| P1       | IFBA com o maior custo médio, IFS com o menor, razão acima de 2            | razão 3,26 (IC 95%: 2,80 a 3,82)                     | Confirmada     |
+| P2       | Novembro com o dobro da média dos outros meses                             | razão 1,63 (IC 95%: 1,57 a 1,69); outubro foi o pico | Não confirmada |
+| P3       | Mediana do custo cresce com a duração; razão 4–7 dias / 1 dia entre 8 e 16 | razão 12,29 (IC 95%: 11,92 a 12,35)                  | Confirmada     |
 
 ### Catálogo de métricas
 
@@ -297,3 +338,24 @@ O catálogo possui procedimentos de validação estrutural e conferência dos re
 - `conferir_relatorio()`: compara indicadores selecionados com os valores documentados na análise da Etapa 3.
 
 As consultas utilizadas pelo painel e pelo relatório dependem apenas da camada gold. A trusted é utilizada exclusivamente como referência adicional de conferência.
+
+### Painel de indicadores
+
+O painel apresenta os resultados do catálogo em quatro abas:
+
+| Aba         | Conteúdo                                                                                   |
+| ----------- | ------------------------------------------------------------------------------------------ |
+| Visão geral | Custo total, quantidade de viagens, custo médio, duração média e participação das diárias. |
+| Institutos  | Comparação do custo médio por viagem entre os institutos.                                  |
+| Meses       | Evolução mensal da quantidade de viagens e do custo médio.                                 |
+| Duração     | Custo mediano das viagens nacionais por faixa de duração.                                  |
+
+A visão geral compara os indicadores de 2025 com os de 2024. As variações são expressas em percentual, exceto a participação das diárias, cuja diferença é apresentada em pontos percentuais.
+
+Os valores são recuperados por meio da função `consulta()` do catálogo, sem redefinição das fórmulas das métricas no painel.
+
+Arquivos:
+
+- `src/painel.py`: consulta e geração dos dados.
+- `painel/visoes.js`: indicadores gerados pelo script.
+- `painel/painel.html`: interface de visualização.
