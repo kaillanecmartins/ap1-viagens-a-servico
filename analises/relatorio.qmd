@@ -1,10 +1,7 @@
 ---
 title: "Viagens a serviço: diferenças de custos e planejamento dos recursos"
 subtitle: "Atividade Prática da Etapa 3: da gold ao cliente"
-author:
-  - "Franciele Alves da Silva - 20231SI0012"
-  - "Kaillane Corrêa Martins - 20211SI0023"
-  - "Samuel Chaves de Sá - 20231SI0011"
+author: "Franciele Alves da Silva - 20231SI0012,  Kaillane Corrêa Martins - 20211SI0023,  Samuel Chaves de Sá - 20231SI0011"
 lang: pt-BR
 format:
   html:
@@ -178,6 +175,18 @@ plt.show()
 - **Posições isoladas.** Acertar só quem fica em primeiro entre 11 institutos tem chance de 1 em 11 (p = 0,09), que não chega a 0,05. Por isso a P1 se apoia também no intervalo da razão IFBA/IFS.
 - **Dois anos.** Uma previsão confirmada em um ano não garante o mesmo padrão nos seguintes. Vale repetir a conferência com 2026.
 - **Causas.** Os testes mostram que as diferenças se repetem, mas não explicam por que existem.
+- **Qualidade dos dados.** Parte das informações ausentes da Unidade Gestora Responsável foi preenchida com base na correspondência observada com o órgão solicitante. Essa derivação é uma suposição fundamentada nos registros completos, mas não garante a recuperação da informação original.
+- **Escopo da análise.** Os resultados são restritos aos Institutos Federais da região Nordeste e aos registros disponibilizados pelo Portal da Transparência. Diferenças de custos entre institutos não comprovam ineficiência na utilização dos recursos públicos.
+
+## Recomendações para o planejamento dos recursos
+
+Com base nos resultados, recomenda-se que os gestores responsáveis pelas despesas com viagens a serviço adotem três medidas:
+
+- Planejar os recursos considerando o custo médio de cada instituto, em vez de utilizar uma média única para toda a rede.
+- Considerar a duração das viagens nacionais nas estimativas orçamentárias, utilizando as medianas de cada faixa como referência inicial.
+- Acompanhar mensalmente o volume e os custos das viagens, com atenção especial ao período de setembro a novembro, sem pressupor a repetição dos picos observados nos anos anteriores.
+
+Como próximo passo, recomenda-se investigar os fatores associados às diferenças de custos entre os institutos e atualizar os indicadores com os dados de 2026, verificando se os padrões identificados permanecem.
 
 ## Anexo
 
@@ -290,15 +299,40 @@ A execução do catálogo foi concluída sem erros. As 28 métricas foram confer
 
 Não foram identificadas divergências acima das tolerâncias estabelecidas, demonstrando a consistência das métricas nos recortes verificados.
 
+## Painel de indicadores
+
+O painel é gerado pelo script `src/painel.py`, que utiliza a função `consulta()` do catálogo de métricas para recuperar os indicadores da camada gold e gravá-los em `painel/visoes.js`.
+
+O arquivo `painel/painel.html` apresenta quatro visões:
+
+- **Visão geral:** três KPIs e duas métricas complementares, com comparação anual.
+- **Institutos:** comparação dos custos médios por viagem entre os institutos.
+- **Meses:** evolução mensal da quantidade de viagens e do custo médio.
+- **Duração:** comparação dos custos medianos das viagens nacionais por faixa de duração.
+
+As variações anuais são apresentadas em percentual, exceto a participação das diárias, cuja variação é expressa em pontos percentuais.
+
+Para gerar o painel, execute na raiz do projeto:
+
+```bash
+uv run python src/painel.py
+```
+
+Em seguida, abra o arquivo `painel/painel.html` no navegador.
+
 ## Para o professor
 
-**O que mudou desde a Etapa 2:** foi implementado o catálogo de métricas sobre as duas fatos da gold, com definições centralizadas, três KPIs e procedimentos de conferência. 
+**O que mudou desde a Etapa 2:** foi revisado o tratamento dos valores ausentes da Unidade Gestora Responsável, substituindo a imputação pela moda pela derivação da sigla do órgão solicitante. Foram implementados os testes confirmatórios sobre os dados de 2025, o catálogo de métricas sobre as duas fatos da gold, o painel de indicadores e o relatório direcionado aos gestores. O catálogo centraliza 28 métricas, incluindo três KPIs, e possui procedimentos de conferência dos resultados.
 
-**Onde a equipe travou:** 
+**Onde a equipe travou:** as principais dificuldades envolveram a definição dos limites de decisão para a confirmação das hipóteses, a escolha do tratamento adequado para os valores ausentes da UGR e a centralização das métricas utilizadas no painel e no relatório, garantindo a consistência dos cálculos em diferentes granularidades.
 
-**IA utilizada e finalidade:** a equipe usou o Claude, da Anthropic, em duas frentes:
+**IA utilizada e finalidade:** 
+
+**Claude:**
 
 - **Formatação dos arquivos `.qmd`.** O Claude ajudou a organizar a estrutura dos documentos Quarto: títulos, tabelas, legendas, blocos de código e saída em PDF. O conteúdo e as conclusões são da equipe.
 - **Desenvolvimento do `src/analise.py`.** O Claude auxiliou na escrita do código que confere as hipóteses em 2025: o registro dos limites antes do cálculo, o bootstrap com semente fixa, o intervalo de confiança de 95% e a regra de veredito. A equipe definiu as hipóteses e os limites, revisou o código e conferiu os resultados de 2024 contra os da exploração. 
+- Interpretar as mensagens de erro e as saídas dos scripts e pequenas correções repetitivas em códigos.
 
+**ChatGPT**: como apoio à revisão da documentação do catálogo de métricas e também à revisão da estrutura do relatório. 
 
